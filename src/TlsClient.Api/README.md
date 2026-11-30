@@ -1,143 +1,137 @@
-﻿# TlsClient.Api
+# TlsClient.Api
 
-A .NET client for **TlsClient.NET** that connects to a remote **TlsClient Service**.
+TlsClient.Api is the .NET client for the [tls-client-api](https://github.com/bogdanfinn/tls-client-api) forwarding service. Your app sends the request and TLS profile to the service. The service opens the connection to the destination and returns the result.
 
-This package builds on top of `TlsClient.Core` models (`Request`, `Response`, `TlsClientCookie`, etc.), but handles transport via the remote API.
+## Quick start
 
----
-
-## 📦 Installation
+1. Start a `tls-client-api` service or use an existing one. For a local setup, download the executable for your platform and `config.dist.yml` from [the service releases](https://github.com/bogdanfinn/tls-client-api/releases). Save the configuration as `config.yml` next to the executable, configure `api_auth_keys`, and launch the executable from that directory. The sample configuration uses port `8080`.
+2. Install the .NET client.
 
 ```bash
 dotnet add package TlsClient.Api
 ```
 
-> Unlike `TlsClient.Native`, you **do not** need `TlsClient.Initialize(...)` here.
-> Simply provide the service base URL and an API key.
-
----
-
-## 🚀 Quick Start
-
-### Minimal Example
+3. Pass the service URL and one of its configured API keys to `WithApi`. Replace `your-configured-api-key` with your local test key.
 
 ```csharp
-using TlsClient.Api;
+using System;
+using TlsClient.Api.Extensions;
+using TlsClient.Core.Builders;
+using TlsClient.Core.Models.Entities;
 using TlsClient.Core.Models.Requests;
 
-using var client = new ApiTlsClient(new Uri("http://127.0.0.1:8080"), "my-auth-key-1");
+await using var client = new TlsClientBuilder()
+    .WithIdentifier(TlsClientIdentifier.Chrome133)
+    .WithTimeout(TimeSpan.FromSeconds(15))
+    .WithApi(new Uri("http://127.0.0.1:8080"), "your-configured-api-key")
+    .Build();
 
-var response = client.Request(new Request {
-    RequestUrl = "https://httpbin.io/get"
+var response = await client.RequestAsync(new Request
+{
+    RequestUrl = "https://example.com/"
 });
 
 Console.WriteLine($"{(int)response.Status} {response.Status}");
 Console.WriteLine(response.Body);
 ```
 
-### With Options
+You can also load either value from application configuration, such as environment variables. Use HTTPS for a remote service.
+
+## Usage examples
+
+Each snippet uses the `client` from Quick start. Add `using System.Net.Http;` for the form and multipart examples, `using System.Collections.Generic;` for the form, and `using System.Text;` for multipart.
+
+### Send and read session cookies
+
+`WithCookies` adds to `RequestCookies`. Set `Expires = null` for a session cookie. The service stores the cookie in the session associated with the client.
 
 ```csharp
-using TlsClient.Api;
-using TlsClient.Core.Models.Entities;
-using TlsClient.Core.Models.Requests;
+const string cookiesUrl = "https://httpbin.io/cookies";
 
-var options = new ApiTlsClientOptions(
-    TlsClientIdentifier.Chrome133,
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 OPR/117.0.0.0",
-    new Uri("http://127.0.0.1:8080"),
-    "my-auth-key-1"
-);
+var cookieRequest = new RequestBuilder()
+    .WithUrl(cookiesUrl)
+    .WithCookies(new() { new TlsClientCookie("theme", "dark") { Expires = null } })
+    .Build();
 
-using var client = new ApiTlsClient(options);
+await client.RequestAsync(cookieRequest);
+var nextResponse = await client.RequestAsync(new Request { RequestUrl = cookiesUrl });
+Console.WriteLine(nextResponse.Body);
 
-var response = await client.RequestAsync(new Request { RequestUrl = "https://example.com" });
+var storedCookies = await client.GetCookiesAsync(cookiesUrl);
+foreach (var cookie in storedCookies.Cookies ?? new())
+    Console.WriteLine(cookie.Name);
 ```
 
----
+Reuse the same client to keep the cookie session. Dispose it with `await using` to release the session and HTTP client. [Cookie tests](https://github.com/ErenKrt/TlsClient.NET/blob/master/tests/TlsClient.Api.Tests/CookieTests.cs)
 
-## 🧱 API Interface
+### Control request header order
 
-The public interface of `ApiTlsClient`:
+Set headers and their order on the outbound request. The API key belongs to the connection between your app and the forwarding service.
 
 ```csharp
-public sealed class ApiTlsClient : BaseTlsClient, IAsyncDisposable
+var headerResponse = await client.RequestAsync(new Request
 {
-    public RestClient RestClient { get; }
+    RequestUrl = "https://httpbin.io/headers",
+    Headers = new()
+    {
+        ["Accept"] = "application/json",
+        ["Accept-Language"] = "en-US,en;q=0.9"
+    },
+    HeaderOrder = new() { "accept-language", "accept" }
+});
 
-    public ApiTlsClient(ApiTlsClientOptions options);
-    public ApiTlsClient(Uri apiBaseUri, string apiKey);
-
-    // Sync methods
-    public override Response Request(Request request);
-    public override GetCookiesFromSessionResponse AddCookies(string url, List<TlsClientCookie> cookies);
-    public override DestroyResponse Destroy();
-    public override GetCookiesFromSessionResponse GetCookies(string url);
-    public override DestroyResponse DestroyAll();
-
-    // Async methods
-    public override Task<Response> RequestAsync(Request request, CancellationToken ct = default);
-    public override Task<GetCookiesFromSessionResponse> AddCookiesAsync(string url, List<TlsClientCookie> cookies, CancellationToken ct = default);
-    public override Task<DestroyResponse> DestroyAsync(CancellationToken ct = default);
-    public override Task<GetCookiesFromSessionResponse> GetCookiesAsync(string url, CancellationToken ct = default);
-    public override Task<DestroyResponse> DestroyAllAsync(CancellationToken ct = default);
-
-    public override ValueTask DisposeAsync();
-}
+Console.WriteLine(headerResponse.Body);
 ```
 
----
+The endpoint echoes the header values. Inspect the received request on a server you control to verify their wire order.
 
-## 🧱 API Client — Builder Usage
+### Post a URL-encoded form
 
-Use the shared builder to configure common options, then switch to the API transport with `WithApi(...)` and call `Build()` to get an `ApiTlsClient`.
+Use `FormUrlEncodedContent` to escape field names and values, then pass its text and content type to `RequestBuilder`.
 
 ```csharp
-    // 1) Create client
-    using var client = new TlsClientBuilder()
-        .WithIdentifier(TlsClientIdentifier.Chrome133)
-        .WithUserAgent("MyApp/1.0")
-        .WithFollowRedirects()
-        .WithTimeout(TimeSpan.FromSeconds(15))
-        .WithDefaultCookieJar()
-        .WithHeader("Accept-Language", "en-US,en;q=0.9")
-        .WithProxyUrl("http://127.0.0.1:8086", isRotating: false);
-        .WithApi(new Uri("http://127.0.0.1:8080"), "my-auth-key-1")
-        .Build();
+using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+{
+    ["name"] = "Ada Lovelace",
+    ["language"] = "C#"
+});
 
-    // 2) Make a request
-    var response = await client.RequestAsync(new Request
-    {
-        RequestUrl = "https://httpbin.io/get"
-    });
+var formRequest = new RequestBuilder()
+    .WithUrl("https://httpbin.io/post")
+    .WithMethod(HttpMethod.Post)
+    .WithHeader("Content-Type", "application/x-www-form-urlencoded")
+    .WithBody(await form.ReadAsStringAsync())
+    .Build();
 
-    Console.WriteLine($"{(int)response.Status} {response.Status}");
-    Console.WriteLine(response.Body);
+var formResponse = await client.RequestAsync(formRequest);
+Console.WriteLine(formResponse.Body);
 ```
 
-> Note:
-> * You **must** call `.WithApi(...)` **before** `.Build()`; otherwise an `InvalidOperationException` is thrown (by design).
-> * All options you set on the builder (headers, proxy, cookie jar, timeouts, etc.) are forwarded into `ApiTlsClientOptions` inside `WithApi(...)`.
+### Upload a file as multipart form data
 
----
+Pass the multipart body as bytes and copy its generated content type, including the boundary. The byte overload of `WithBody` prepares the request for binary transport.
 
-## 🧯 Error Handling
+```csharp
+using var multipart = new MultipartFormDataContent();
+multipart.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("Sample file content")), "file", "sample.txt");
 
-* If serialization or service issues occur, `Response.Status = 0` and `Body` contains the error message.
-* If the error contains `"Client.Timeout exceeded"`, the client normalizes it to `408 RequestTimeout`.
-* When using `StreamOutputPath`, make sure the file path is writable.
+var uploadRequest = new RequestBuilder()
+    .WithUrl("https://httpbin.io/post")
+    .WithMethod(HttpMethod.Post)
+    .WithHeader("Content-Type", multipart.Headers.ContentType!.ToString())
+    .WithBody(await multipart.ReadAsByteArrayAsync())
+    .Build();
 
----
+var uploadResponse = await client.RequestAsync(uploadRequest);
+Console.WriteLine(uploadResponse.Body);
+```
 
-## 🔬 Learn More
+Replace the sample byte array with file bytes to upload an existing file. [Body tests](https://github.com/ErenKrt/TlsClient.NET/blob/master/tests/TlsClient.Api.Tests/BodyTests.cs)
 
-This documentation focuses on the API interface and basic usage.
-For more detailed **usage scenarios and real-world examples**, check the test suite:
-`TlsClient.Api.Tests` → `BodyTests` and `CookieTests`.
-These cover JSON requests, form-data, multipart uploads, streaming to files, and cookie management in depth.
+## Service behavior
 
----
+- Use the service base URL, such as `http://127.0.0.1:8080`. The client sends requests to `/api/forward` with the `x-api-key` header.
+- `WithTimeout` sets the outbound request timeout in the service. Pass a cancellation token to `RequestAsync` to limit how long your .NET app waits for the service.
+- `StreamOutputPath` writes to the service's filesystem. If `Status` is `0`, inspect `Body` for the failure message.
 
-## 📜 License
-
-MIT — see the root `LICENSE` file.
+See the [project overview](https://github.com/ErenKrt/TlsClient.NET) and [API integration tests](https://github.com/ErenKrt/TlsClient.NET/tree/master/tests/TlsClient.Api.Tests) for more examples.

@@ -1,147 +1,168 @@
-﻿# TlsClient.Native
+# TlsClient.Native
 
-A native (in-process) client for **TlsClient.NET**.
+TlsClient.Native runs the [tls-client](https://github.com/bogdanfinn/tls-client) engine inside your .NET process. Use it when you can deploy the native library alongside your app. The library must match the OS and architecture of the process running your app.
 
----
+## Quick start
 
-## 📦 Installation
+Install the .NET wrapper and the native runtime package. This example uses Windows x64.
 
 ```bash
 dotnet add package TlsClient.Native
+dotnet add package TlsClient.Native.win-x64
 ```
 
-Initialize the native library once at process start:
+The runtime package copies the library when you build with the matching runtime identifier. On Windows x64, run the example with `dotnet run --runtime win-x64`.
 
 ```csharp
-using TlsClient.Native;
-
-NativeTlsClient.Initialize("{PATH_TO_NATIVE_LIBRARY}");
-// e.g. Windows: "C:\\tools\\tls-client\\tls-client-windows-64-1.11.0.dll"
-```
-
----
-
-## 🚀 Quick Start
-
-```csharp
-using TlsClient.Native;
+using System;
+using System.IO;
+using TlsClient.Core.Builders;
+using TlsClient.Core.Models.Entities;
 using TlsClient.Core.Models.Requests;
+using TlsClient.Native;
+using TlsClient.Native.Extensions;
 
-NativeTlsClient.Initialize("{PATH_TO_NATIVE_LIBRARY}");
+var libraryPath = args.Length > 0
+    ? Path.GetFullPath(args[0])
+    : Path.Combine(AppContext.BaseDirectory, "runtimes", "tls-client", "win", "x64", "tls-client.dll");
 
-using var client = new NativeTlsClient(); // or pass TlsClientOptions
+NativeTlsClient.Initialize(libraryPath);
 
-var res = client.Request(new Request {
-    RequestUrl = "https://httpbin.io/get"
-});
-
-Console.WriteLine($"{(int)res.Status} {res.Status}");
-Console.WriteLine(res.Body);
-```
-
-> For advanced configuration, construct with `new NativeTlsClient(new TlsClientOptions(...))`.
-
----
-
-## 🧱 API Interface
-
-```csharp
-public sealed class NativeTlsClient : BaseTlsClient
-{
-    // Static bootstrap
-    public static void Initialize(string? libraryPath);
-
-    // Constructors
-    public NativeTlsClient(TlsClientOptions options);
-    public NativeTlsClient();
-
-    // Sync
-    public override Response Request(Request request);
-    public override GetCookiesFromSessionResponse GetCookies(string url);
-    public override GetCookiesFromSessionResponse AddCookies(string url, List<TlsClientCookie> cookies);
-    public override DestroyResponse Destroy();
-    public override DestroyResponse DestroyAll();
-
-    // Async (wrapping sync)
-    public override Task<Response> RequestAsync(Request request, CancellationToken ct = default);
-    public override Task<GetCookiesFromSessionResponse> GetCookiesAsync(string url, CancellationToken ct = default);
-    public override Task<GetCookiesFromSessionResponse> AddCookiesAsync(string url, List<TlsClientCookie> cookies, CancellationToken ct = default);
-    public override Task<DestroyResponse> DestroyAsync(CancellationToken ct = default);
-    public override Task<DestroyResponse> DestroyAllAsync(CancellationToken ct = default);
-}
-```
-
-## 🧱 Native Client — Builder Usage
-
-Use the shared `TlsClientBuilder` to configure common options, then switch to the native transport with `WithNative(...)` and call `Build()` to get a `NativeTlsClient`.
-
-```csharp
-    // 1) Initialize native library once
-NativeTlsClient.Initialize("C:\\tools\\tls-client\\tls-client-windows-64-1.11.0.dll");
-    // 2) Create client
 using var client = new TlsClientBuilder()
     .WithIdentifier(TlsClientIdentifier.Chrome133)
-    .WithUserAgent("MyApp/1.0")
-    .WithFollowRedirects()
     .WithTimeout(TimeSpan.FromSeconds(15))
-    .WithDefaultCookieJar()
-    .WithHeader("Accept-Language", "en-US,en;q=0.9")
-    .WithProxyUrl("http://127.0.0.1:8086", isRotating: false);
-    .withNative() // OPTIONAL
-    .build()
+    .Build();
 
-    // 3) Make a request
-var response = await client.RequestAsync(new Request
+var response = client.Request(new Request
 {
-     RequestUrl = "https://httpbin.io/get"
+    RequestUrl = "https://example.com/"
 });
+
+Console.WriteLine($"{(int)response.Status} {response.Status}");
+Console.WriteLine(response.Body);
 ```
----
 
-> ⚠️ **Important:**
->
-> * Call `NativeTlsClient.Initialize(path)` **once per project** before creating clients.
-> * You **can** call `.WithNative(path)` if you dont want use `NativeTlsClient.Initialize(path)`.
-> * Due to C# ↔ Go interop, native mode can be less stable under heavy concurrency. If you run into issues, prefer the API mode.
+Initialize the library once at process startup. The builder can also initialize it with `.WithNative(libraryPath)` before `.Build()`.
 
----
+## Native runtime packages
 
-### Under the Hood
+Choose the package and runtime identifier for your target platform. The table uses the IDs produced by the current native package build.
 
-* `Initialize(path)` loads the native library via `TlsClientWrapper.Initialize(...)`.
-* `Request(request)`:
+| Platform | .NET runtime identifier | Native package |
+| --- | --- | --- |
+| Windows x64 | `win-x64` | `TlsClient.Native.win-x64` |
+| Windows x86 | `win-x86` | `TlsClient.Native.win-x86` |
+| Linux x64 | `linux-x64` | `TlsClient.Native.linux-amd64` |
+| Linux x86 | `linux-x86` | `TlsClient.Native.linux-386` |
+| Linux Arm64 | `linux-arm64` | `TlsClient.Native.linux-arm64` |
+| Linux Armv7 | `linux-arm` | `TlsClient.Native.linux-armv7` |
+| macOS Intel | `osx-x64` | `TlsClient.Native.darwin-amd64` |
+| macOS Apple silicon | `osx-arm64` | `TlsClient.Native.darwin-arm64` |
 
-  * Merges client defaults via `PrepareRequest(...)`.
-  * Serializes with `RequestHelpers.Prepare(...)`, calls `TlsClientWrapper.Request(...)`.
-  * Deserializes to `Response` and frees native memory with `TlsClientWrapper.FreeMemory(response.Id)` when present.
-  * Normalizes timeouts: if `Status == 0` and `Body` contains `"Client.Timeout exceeded"`, returns `408 RequestTimeout`.
-* Cookie and destroy operations map to corresponding wrapper functions and return strongly-typed results.
+You can also download a shared library from the [upstream releases](https://github.com/bogdanfinn/tls-client/releases). Pass the full path to the example with `dotnet run -- /path/to/tls-client.so`, using the `.dll`, `.so`, or `.dylib` for your platform.
 
----
+## Usage examples
 
-## ⚙️ Requests & Responses (same as Core)
+Run each example after initialization. The snippets that use `client` reuse the client from Quick start. Add `using System.Net.Http;` for the JSON example.
 
-* **Request** highlights: `RequestUrl` (required), `RequestMethod`, `Headers`, `RequestCookies`, `RequestBody` (string or bytes via `RequestHelpers.PrepareBody(...)`), `IsByteRequest/IsByteResponse`, `StreamOutputPath`, TLS/transport flags (`TlsClientIdentifier`, `WithDefaultCookieJar`, `WithoutCookieJar`, `FollowRedirects`, `Timeout*`, etc.).
-* **Response**: `Status` (`HttpStatusCode`), `Body` (`string?`, empty if streamed to file), `Headers` (`Dictionary<string, List<string>>`), `Id` (internal handle used to free native buffers).
+### Reuse a cookie session
 
----
+The first request initializes the session and stores a server cookie. Use `AddCookies` to seed the same session with a cookie and `GetCookies` to inspect the cookies for a URL. Set `Expires = null` for a session cookie.
 
-## 🧯 Error Handling
+```csharp
+const string cookiesUrl = "https://httpbin.io/cookies";
 
-* Native failures set `Response.Status = 0` and include the error message in `Response.Body`.
-* `"Client.Timeout exceeded"` is normalized to `408 RequestTimeout`.
-* Always call `Initialize(...)` **before** the first request.
-* Ensure `StreamOutputPath` targets a writable location.
+client.Request(new Request { RequestUrl = cookiesUrl + "/set?theme=dark" });
+client.AddCookies(cookiesUrl, new()
+{
+    new TlsClientCookie("locale", "en", "httpbin.io") { Path = "/", Expires = null }
+});
 
----
+var cookieResponse = client.Request(new Request { RequestUrl = cookiesUrl });
+Console.WriteLine(cookieResponse.Body);
 
-## 🔬 Learn More
+foreach (var cookie in client.GetCookies(cookiesUrl).Cookies ?? new())
+    Console.WriteLine(cookie.Name);
+```
 
-This page focuses on the API surface and basic usage.
-For **additional scenarios**, please refer to the test projects (e.g., `BodyTests`, `CookieTests`).
+Reuse the same client to send stored cookies on later requests. Dispose it when you finish with the session. [Cookie tests](https://github.com/ErenKrt/TlsClient.NET/blob/master/tests/TlsClient.Native.Tests/CookieTests.cs)
 
----
+### Post JSON
 
-## 📜 License
+`RequestBuilder.WithBody(object)` serializes the object as JSON. Set the content type on the request.
 
-MIT — see the root `LICENSE` file.
+```csharp
+var jsonRequest = new RequestBuilder()
+    .WithUrl("https://httpbin.io/post")
+    .WithMethod(HttpMethod.Post)
+    .WithHeader("Content-Type", "application/json")
+    .WithBody(new { title = "Hello from .NET", published = true })
+    .Build();
+
+var jsonResponse = client.Request(jsonRequest);
+Console.WriteLine(jsonResponse.Body);
+```
+
+### Configure an HTTP proxy
+
+Build a client for the proxy as shown below. The CONNECT header order applies to the handshake with the proxy for an HTTPS destination.
+
+```csharp
+using var proxyClient = new TlsClientBuilder()
+    .WithIdentifier(TlsClientIdentifier.Chrome133)
+    .WithProxyUrl("http://127.0.0.1:8086")
+    .WithConnectHeader("X-Client", "my-app")
+    .WithConnectHeader("X-Request-Id", "demo")
+    .WithConnectHeaderOrder(new() { "X-Request-Id", "X-Client" })
+    .Build();
+
+var proxyResponse = proxyClient.Request(new Request { RequestUrl = "https://example.com/" });
+Console.WriteLine($"{(int)proxyResponse.Status} {proxyResponse.Status}");
+```
+
+Replace the proxy address with your own. [CONNECT ordering test](https://github.com/ErenKrt/TlsClient.NET/blob/master/tests/TransportTests.cs)
+
+### Set a response header timeout
+
+`WithTimeout` sets the overall request deadline. `ResponseHeaderTimeout` limits how long the client waits for response headers over HTTP/1.1 and HTTP/2. Set transport options before opening the session.
+
+```csharp
+using var timedClient = new TlsClientBuilder()
+    .WithIdentifier(TlsClientIdentifier.Chrome133)
+    .WithTimeout(TimeSpan.FromSeconds(15))
+    .WithTransportOptions(new TransportOptions
+    {
+        ResponseHeaderTimeout = TimeSpan.FromSeconds(1)
+    })
+    .Build();
+
+var timedResponse = timedClient.Request(new Request { RequestUrl = "https://httpbin.io/delay/3" });
+Console.WriteLine($"{(int)timedResponse.Status} {timedResponse.Body}");
+```
+
+`RequestAsync` runs the native call on a worker thread. Its cancellation token can prevent a call from starting. Use the request timeout to bound the native call. [Timeout test](https://github.com/ErenKrt/TlsClient.NET/blob/master/tests/TransportTests.cs)
+
+### Stream a response to a local file
+
+Use a writable path. This example creates a unique destination because the engine appends streamed bytes to the file.
+
+```csharp
+var imagePath = Path.Combine(Path.GetTempPath(), $"tlsclient-{Guid.NewGuid():N}.png");
+
+var download = client.Request(new Request
+{
+    RequestUrl = "https://httpbin.io/image/png",
+    StreamOutputPath = imagePath
+});
+
+if ((int)download.Status == 200)
+    Console.WriteLine($"Saved to {imagePath}");
+else
+    Console.WriteLine(download.Body);
+```
+
+## Troubleshooting
+
+If `Status` is `0`, check `Body` for the failure message. For a library load error, check the file path, process architecture, and native dependencies.
+
+See the [project overview](https://github.com/ErenKrt/TlsClient.NET) and [native integration tests](https://github.com/ErenKrt/TlsClient.NET/tree/master/tests/TlsClient.Native.Tests) for more examples.

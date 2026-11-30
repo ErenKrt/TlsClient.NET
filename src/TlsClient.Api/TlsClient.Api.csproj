@@ -3,7 +3,7 @@
 	<PropertyGroup>
 		<TargetFramework>netstandard2.1</TargetFramework>
 		<Nullable>enable</Nullable>
-		<Title>TlsClient.Native</Title>
+		<Title>TlsClient.Api</Title>
 		<Authors>ErenKrt</Authors>
 		<PackageProjectUrl>https://github.com/ErenKrt/TlsClient.NET</PackageProjectUrl>
 		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
