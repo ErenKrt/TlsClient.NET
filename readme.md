@@ -111,6 +111,10 @@ Console.WriteLine(res.Status);
 
 > For additional scenarios, please refer to the test projects in each package.
 
+To run the native integration tests, set `TLS_CLIENT_TEST_LIBRARY` to the full path of the
+[tls-client v1.18.1 shared library](https://github.com/bogdanfinn/tls-client/releases/tag/v1.18.1)
+for your platform. Both native test projects read this setting.
+
 ---
 
 ## 🧯 Support & Issues

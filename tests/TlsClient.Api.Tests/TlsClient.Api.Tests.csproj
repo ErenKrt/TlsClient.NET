@@ -7,6 +7,7 @@
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <DefineConstants>$(DefineConstants);TLS_CLIENT_API_TESTS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TlsClient.Api\TlsClient.Api.csproj" />
+    <Compile Include="..\TransportTests.cs" Link="TransportTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

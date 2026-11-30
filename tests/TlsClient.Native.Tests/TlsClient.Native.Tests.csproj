@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TlsClient.Native\TlsClient.Native.csproj" />
+    <Compile Include="..\NativeTestLibrary.cs" Link="NativeTestLibrary.cs" />
+    <Compile Include="..\TransportTests.cs" Link="TransportTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

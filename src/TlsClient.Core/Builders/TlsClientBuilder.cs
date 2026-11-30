@@ -43,6 +43,12 @@ namespace TlsClient.Core.Builders
             return this;
         }
 
+        public TlsClientBuilder WithTransportOptions(TransportOptions transportOptions)
+        {
+            _options.TransportOptions = transportOptions ?? throw new ArgumentNullException(nameof(transportOptions));
+            return this;
+        }
+
         public TlsClientBuilder WithDebug(bool enabled = true)
         {
             _options.WithDebug = enabled;
@@ -212,6 +218,18 @@ namespace TlsClient.Core.Builders
             return this;
         }
 
+
+        /// <summary>Sets the order of the headers sent to the HTTP proxy in a CONNECT request.</summary>
+        public TlsClientBuilder WithConnectHeaderOrder(List<string> headerOrder)
+        {
+            if (headerOrder is null)
+                throw new ArgumentNullException(nameof(headerOrder));
+
+            _options.ConnectHeaders ??= new Dictionary<string, List<string>>();
+            // fhttp reads the order from this reserved key in the CONNECT header map.
+            _options.ConnectHeaders["Header-Order:"] = new List<string>(headerOrder);
+            return this;
+        }
 
         public TlsClientBuilder WithCertificatePinning(string host, List<string> sha256Fingerprints)
         {

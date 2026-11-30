@@ -26,6 +26,7 @@ namespace TlsClient.Api.Extensions
                 SessionID = builder._options.SessionID,
                 TlsClientIdentifier = builder._options.TlsClientIdentifier,
                 Timeout = builder._options.Timeout,
+                TransportOptions = builder._options.TransportOptions,
                 WithDebug = builder._options.WithDebug,
                 CertificatePinningHosts = builder._options.CertificatePinningHosts,
                 ConnectHeaders = builder._options.ConnectHeaders,

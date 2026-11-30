@@ -14,6 +14,11 @@ namespace TlsClient.Core.Models.Entities
         public string Ja3String { get; set; } = string.Empty;
         public string TrustAnchorsPayload { get; set; } = string.Empty;
         public List<string> H2SettingsOrder { get; set; } = new List<string>();
+        public Dictionary<string, ulong>? H3Settings { get; set; }
+        public List<string>? H3SettingsOrder { get; set; }
+        public List<string>? H3PseudoHeaderOrder { get; set; }
+        public uint? H3PriorityParam { get; set; }
+        public bool? H3SendGreaseFrames { get; set; }
         public List<string> KeyShareCurves { get; set; } = new List<string>();
         public List<string> ALPNProtocols { get; set; } = new List<string>();
         public List<string> ALPSProtocols { get; set; } = new List<string>();
@@ -26,5 +31,7 @@ namespace TlsClient.Core.Models.Entities
         public List<string> SupportedVersions { get; set; } = new List<string>();
         public uint ConnectionFlow { get; set; }
         public ushort RecordSizeLimit { get; set; }
+        public uint? StreamId { get; set; }
+        public bool? AllowHttp { get; set; }
     }
 }

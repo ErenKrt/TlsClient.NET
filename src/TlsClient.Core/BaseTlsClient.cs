@@ -50,6 +50,7 @@ namespace TlsClient.Core
             request.TlsClientIdentifier ??= Options.TlsClientIdentifier;
             request.SessionId ??= Options.SessionID;
             request.TimeoutMilliseconds ??= (int)Options.Timeout.TotalMilliseconds;
+            request.TransportOptions ??= Options.TransportOptions;
             request.ProxyUrl ??= Options.ProxyURL;
             request.IsRotatingProxy ??= Options.IsRotatingProxy;
             request.FollowRedirects ??= Options.FollowRedirects;

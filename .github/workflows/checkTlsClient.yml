@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   check-tls-client-version:
@@ -120,6 +121,10 @@ jobs:
 
           echo "Preparing tls-client $TLS_CLIENT_VERSION libraries"
 
+          curl -fsSL --retry 3 \
+            "https://raw.githubusercontent.com/bogdanfinn/tls-client/${LATEST_TAG}/LICENSE" \
+            --output src/native/template/LICENSE.tls-client.txt
+
           cd build/native-builder
 
           npm install
@@ -174,10 +179,17 @@ jobs:
           echo "Created NuGet packages:"
           ls -lah packages/
 
+      - name: Log in to NuGet
+        if: env.SHOULD_CONTINUE == 'true'
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Publish native projects to NuGet
         if: env.SHOULD_CONTINUE == 'true'
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           set -euo pipefail
 

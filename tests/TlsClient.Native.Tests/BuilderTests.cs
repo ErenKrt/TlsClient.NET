@@ -17,7 +17,7 @@ namespace TlsClient.Core.Tests
     {
         static BuilderTests()
         {
-            NativeTlsClient.Initialize("D:\\Tools\\tls-client-windows-64-1.15.1.dll");
+            NativeTestLibrary.Initialize();
         }
 
 
