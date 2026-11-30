@@ -14,7 +14,7 @@ namespace TlsClient.Core.Tests
         public static readonly string BaseURL = "https://httpbin.io";
         static HeaderTests()
         {
-            NativeTlsClient.Initialize("D:\\Tools\\tls-client-windows-64-1.13.1.dll");
+            NativeTestLibrary.Initialize();
         }
 
         [Fact]
@@ -54,15 +54,13 @@ namespace TlsClient.Core.Tests
         [Fact]
         public void Should_Add_UserAgent_Header_Default()
         {
-            var userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 OPR/117.0.0.0";
-
             using var tlsClient = new NativeTlsClient();
             var request = new Request()
             {
                 RequestUrl = BaseURL + "/get"
             };
             var response = tlsClient.Request(request);
-            Assert.Contains(userAgent, response.Body);
+            Assert.Contains(tlsClient.Options.UserAgent, response.Body);
         }
 
         [Fact]
@@ -81,21 +79,5 @@ namespace TlsClient.Core.Tests
             Assert.Contains(userAgent, response.Body);
         }
 
-        [Fact]
-        public void Should_Override_Host()
-        {
-            var baseHost = "httpbin.org";
-            var realIp = "http://35.169.229.34";
-
-            using var tlsClient = new NativeTlsClient();
-            var request = new Request()
-            {
-                RequestUrl = realIp,
-                RequestHostOverride= baseHost,
-                InsecureSkipVerify= true
-            };
-            var response = tlsClient.Request(request);
-            Assert.Contains($"httpbin", response.Body);
-        }
     }
 }

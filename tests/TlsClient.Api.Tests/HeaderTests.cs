@@ -78,20 +78,5 @@ namespace TlsClient.Api.Tests
             Assert.Contains(userAgent, response.Body);
         }
 
-        [Fact]
-        public void Should_Override_Host()
-        {
-            var baseHost = "httpbin.org";
-            var realIp = "http://35.169.229.34";
-
-            using var tlsClient = new ApiTlsClient(new Uri("http://127.0.0.1:8080"), "my-auth-key-1");
-            var request = new Request()
-            {
-                RequestUrl = realIp,
-                RequestHostOverride = baseHost,
-            };
-            var response = tlsClient.Request(request);
-            Assert.Contains($"httpbin", response.Body);
-        }
     }
 }

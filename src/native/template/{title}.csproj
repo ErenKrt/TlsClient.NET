@@ -6,6 +6,7 @@
         <Title>{title}</Title>
         <Authors>ErenKrt</Authors>
         <PackageProjectUrl>https://github.com/ErenKrt/TlsClient.NET</PackageProjectUrl>
+        <PackageLicenseFile>LICENSE.tls-client.txt</PackageLicenseFile>
         <Description>Native client of TLSClient for {os} {arch}</Description>
     </PropertyGroup>
 
@@ -14,6 +15,7 @@
         <None Include="runtimes\tls-client\{os}\{arch}\tls-client.{ext}" Pack="true"
             PackagePath="runtimes\tls-client\{os}\{arch}" CopyToOutputDirectory="PreserveNewest" />
         <None Include="buildTransitive\{title}.targets" Pack="true" PackagePath="buildTransitive\" />
+        <None Include="LICENSE.tls-client.txt" Pack="true" PackagePath="" />
     </ItemGroup>
 
 </Project>
